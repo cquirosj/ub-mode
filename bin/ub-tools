@@ -16,6 +16,7 @@ usage: ub-tools <command> [args]
   install               clone any missing tool into $TOOLS_DIR
   update                fast-forward every installed tool
   path                  print the tools directory
+  adopt                 opt the current repository into ub-mode (CLAUDE.md + .claude/settings.json)
   crapper [args]        run crapper in the current directory
   dryer [args]          run dryer in the current directory
   mutator [args]        run mutator in the current directory
@@ -149,6 +150,64 @@ cmd_uml() {
     -M -m uml-viewer.main.ir-generator "$@"
 }
 
+# The section `adopt` writes into a project's CLAUDE.md. Keep in step with the README.
+claude_md_section() {
+  cat <<'EOF'
+<!-- BEGIN UB-MODE -->
+## Engineering rules
+
+Follow the `ub-mode:ub-mode` skill for every code change in this repository:
+test first, then run its gates (`ub-tools crapper`, `ub-tools dryer --threshold 0.8`,
+`ub-tools mutator --changed`) and fix what they report before committing.
+<!-- END UB-MODE -->
+EOF
+}
+
+# Opt the repository into ub-mode: a CLAUDE.md section that tells Claude to
+# follow the skill, and project settings that enable the plugin for everyone
+# who clones it. Running it again replaces the section and changes nothing else.
+cmd_adopt() {
+  python_ok || { say "ub-tools: adopt needs python3 >= 3.11" >&2; exit 3; }
+  local root
+  root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+  python3 - "$root" "$(claude_md_section)" <<'PY'
+import json, re, sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+section = sys.argv[2].strip() + "\n"
+
+md = root / "CLAUDE.md"
+old = md.read_text() if md.exists() else ""
+block = re.compile(r"<!-- BEGIN UB-MODE -->.*?<!-- END UB-MODE -->\n?", re.S)
+if block.search(old):
+    new = block.sub(lambda _: section, old, count=1)
+elif old.strip():
+    new = old.rstrip("\n") + "\n\n" + section
+else:
+    new = section
+print(f"{md}: {'unchanged' if new == old else 'updated' if old else 'created'}")
+if new != old:
+    md.write_text(new)
+
+path = root / ".claude" / "settings.json"
+try:
+    settings = json.loads(path.read_text()) if path.exists() else {}
+except json.JSONDecodeError as e:
+    sys.exit(f"ub-tools: {path} is not valid JSON ({e}); fix it and run adopt again")
+before = json.dumps(settings, sort_keys=True)
+settings.setdefault("extraKnownMarketplaces", {})["cquirosj"] = {
+    "source": {"source": "github", "repo": "cquirosj/ub-mode"}}
+settings.setdefault("enabledPlugins", {})["ub-mode@cquirosj"] = True
+changed = json.dumps(settings, sort_keys=True) != before
+print(f"{path}: {'updated' if changed and before != '{}' else 'created' if changed else 'unchanged'}")
+if changed:
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps(settings, indent=2) + "\n")
+PY
+  say "Commit CLAUDE.md and .claude/settings.json so everyone who clones the repository gets ub-mode."
+}
+
 main() {
   local cmd="${1:-help}"
   [[ $# -gt 0 ]] && shift
@@ -157,6 +216,7 @@ main() {
     install) cmd_install ;;
     update) cmd_update ;;
     path) say "$TOOLS_DIR" ;;
+    adopt) cmd_adopt ;;
     crapper|dryer|mutator) run_tool "$cmd" "$@" ;;
     uml) cmd_uml "$@" ;;
     help|-h|--help) usage ;;

@@ -44,6 +44,7 @@ The plugin puts `ub-tools` on the PATH of Claude's shell. It installs and runs t
 | `ub-tools update` | Fast-forwards every installed tool |
 | `ub-tools crapper`, `dryer`, `mutator` | Runs that tool in the current directory, with any arguments |
 | `ub-tools uml <policy>` | Writes a uml-viewer diagram from a policy file |
+| `ub-tools adopt` | Turns ub-mode on for every change in the current repository (see below) |
 
 The skill runs `ub-tools check` before its first gate and asks you before running `ub-tools install`, so the first `/ub-mode:ub-mode` on a new machine sets the tools up. They go in `~/.ub-mode/tools`, side by side, because mutator imports crapper from `../crapper`. To use checkouts you already have, set `UB_MODE_TOOLS` in `~/.claude/settings.json`:
 
@@ -52,6 +53,27 @@ The skill runs `ub-tools check` before its first gate and asks you before runnin
 ```
 
 To pick up a new ub-mode version, run `claude plugin marketplace update cquirosj`, then `claude plugin update ub-mode@cquirosj`, and start a new session. New tool versions come from `ub-tools update`.
+
+### Turn it on for a repository
+
+Installed, the plugin only applies when you run `/ub-mode:ub-mode` or ask for the reduced principles. To have Claude follow it for every code change in a repository, add this section to the repository's `CLAUDE.md`:
+
+```markdown
+<!-- BEGIN UB-MODE -->
+## Engineering rules
+
+Follow the `ub-mode:ub-mode` skill for every code change in this repository:
+test first, then run its gates (`ub-tools crapper`, `ub-tools dryer --threshold 0.8`,
+`ub-tools mutator --changed`) and fix what they report before committing.
+<!-- END UB-MODE -->
+```
+
+Or ask Claude to "set up ub-mode in this repository", which runs `ub-tools adopt` from it. adopt:
+
+- adds that section to `CLAUDE.md` at the repository root, creating the file if needed. Running it again replaces the section between the markers and leaves the rest of the file alone.
+- adds the `cquirosj` marketplace and enables `ub-mode@cquirosj` in `.claude/settings.json`, keeping every other setting. Claude Code offers the marketplace and plugin to anyone who clones the repository and trusts its folder.
+
+Commit both files. Other repositories are not affected.
 
 ### Other agents
 

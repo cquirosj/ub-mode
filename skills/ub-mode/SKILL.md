@@ -20,6 +20,7 @@ Every time you are asked to make a change follow:
 * If it reports a missing tool, ask the user, then run `ub-tools install`.
 * If it reports a missing .NET prerequisite, tell the user the command it prints.
 * If `ub-tools` is not found, the plugin is not installed. Tell the user. Do not skip the gate.
+* When the user asks to set up ub-mode in a repository, run `ub-tools adopt` from it and commit the files it reports.
 
 # First Make it Work
 
