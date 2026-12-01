@@ -33,6 +33,7 @@ When a gate, `ub-tools`, or a step of this skill does not do what you expect, re
 * Prove it on the project: rerun the gate with `UB_MODE_TOOLS=<that directory> ub-tools <gate>`.
 * Commit on the fix branch, push it, and open a pull request with the exact `gh pr create` command it printed. Never drop its `--repo`: without it the pull request can go to the original author's repository.
 * Never merge it yourself. Tell the user what broke, why, and the pull request's link. The gate counts again once they merge it and you run `ub-tools update`.
+* The pull request protects a project that only uses the tools. When the user has you work on the tools themselves, there is none: push the fix branch, merge it into the tool's main branch, push that, and run `ub-tools update`.
 * If you cannot fix it, open an issue on the same repository with how to reproduce it.
 * Run `ub-tools fix-done <name>` once the pull request is open.
 
