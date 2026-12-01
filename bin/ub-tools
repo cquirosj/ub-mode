@@ -311,7 +311,8 @@ cmd_fix_done() {
     wt="${wt%/}"
     common="$(git -C "$wt" rev-parse --path-format=absolute --git-common-dir)"
     branch="$(git -C "$wt" symbolic-ref -q --short HEAD || true)"
-    git -C "$wt" worktree remove --force "$wt"
+    # From outside the worktree: Windows cannot delete a process's working directory.
+    git --git-dir="$common" worktree remove --force "$wt"
     if [[ -n "$branch" ]]; then git --git-dir="$common" branch -q -d "$branch" 2>/dev/null || true; fi
   done
   rmdir "$dir"
