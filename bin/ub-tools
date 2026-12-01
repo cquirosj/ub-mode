@@ -31,9 +31,16 @@ ok() { say "  ok       $*"; }
 missing() { say "  MISSING  $*"; }
 note() { say "  note     $*"; }
 
-python_ok() {
-  command -v python3 >/dev/null &&
-    python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)'
+# The first Python 3.11 or later. Windows has no python3, only python and py,
+# and its python3 may be the Microsoft Store shortcut, which fails this test.
+find_python() {
+  local py
+  for py in python3 python "py -3"; do
+    if $py -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
+      say "$py"; return 0
+    fi
+  done
+  return 1
 }
 
 java_major() {
@@ -66,7 +73,12 @@ check_prereqs() {
   local bad=0
   say "Prerequisites:"
   command -v git >/dev/null && ok "git" || { missing "git"; bad=1; }
-  python_ok && ok "python3 >= 3.11 (crapper, dryer, mutator)" || { missing "python3 >= 3.11"; bad=1; }
+  local py
+  if py="$(find_python)"; then
+    ok "python >= 3.11 as '$py' (crapper, dryer, mutator)"
+  else
+    missing "python >= 3.11 (tried python3, python, py -3)"; bad=1
+  fi
   command -v clj >/dev/null && ok "clj (uml-viewer)" || note "clj not found: only uml-viewer needs it"
   java21_home >/dev/null && ok "java >= 21 (uml-viewer)" || note "java 21+ not found: only uml-viewer needs it"
   return $bad
@@ -167,10 +179,10 @@ EOF
 # follow the skill, and project settings that enable the plugin for everyone
 # who clones it. Running it again replaces the section and changes nothing else.
 cmd_adopt() {
-  python_ok || { say "ub-tools: adopt needs python3 >= 3.11" >&2; exit 3; }
-  local root
+  local py root
+  py="$(find_python)" || { say "ub-tools: adopt needs python 3.11 or later" >&2; exit 3; }
   root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
-  python3 - "$root" "$(claude_md_section)" <<'PY'
+  $py - "$root" "$(claude_md_section)" <<'PY'
 import json, re, sys
 from pathlib import Path
 
@@ -178,7 +190,7 @@ root = Path(sys.argv[1])
 section = sys.argv[2].strip() + "\n"
 
 md = root / "CLAUDE.md"
-old = md.read_text() if md.exists() else ""
+old = md.read_text(encoding="utf-8") if md.exists() else ""
 block = re.compile(r"<!-- BEGIN UB-MODE -->.*?<!-- END UB-MODE -->\n?", re.S)
 if block.search(old):
     new = block.sub(lambda _: section, old, count=1)
@@ -188,11 +200,11 @@ else:
     new = section
 print(f"{md}: {'unchanged' if new == old else 'updated' if old else 'created'}")
 if new != old:
-    md.write_text(new)
+    md.write_text(new, encoding="utf-8")
 
 path = root / ".claude" / "settings.json"
 try:
-    settings = json.loads(path.read_text()) if path.exists() else {}
+    settings = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 except json.JSONDecodeError as e:
     sys.exit(f"ub-tools: {path} is not valid JSON ({e}); fix it and run adopt again")
 before = json.dumps(settings, sort_keys=True)
@@ -203,7 +215,7 @@ changed = json.dumps(settings, sort_keys=True) != before
 print(f"{path}: {'updated' if changed and before != '{}' else 'created' if changed else 'unchanged'}")
 if changed:
     path.parent.mkdir(exist_ok=True)
-    path.write_text(json.dumps(settings, indent=2) + "\n")
+    path.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
 PY
   say "Commit CLAUDE.md and .claude/settings.json so everyone who clones the repository gets ub-mode."
 }

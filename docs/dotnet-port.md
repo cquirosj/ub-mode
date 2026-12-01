@@ -137,6 +137,9 @@ Kept in case Stryker stops fitting:
 
 ## Open items
 
+- Windows (Git Bash): the launchers, `ub-tools check` and `adopt` were fixed after a test on a clean Windows 11 VM
+  (virtualenvs in `Scripts`, UTF-8 mode, `python`/`py -3` when there is no `python3`, LF scripts). The C# gates
+  on real code and uml-viewer have not been run on Windows yet.
 - Not tried: Microsoft.Testing.Platform test projects (coverage uses VSTest's `--collect`), several test projects
   covering one source file under Stryker, Stryker on SDK 8.
 - The uml-viewer window has not been opened on a C# diagram; the IR, overlay join and extractor were checked

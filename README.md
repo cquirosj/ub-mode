@@ -54,6 +54,16 @@ The skill runs `ub-tools check` before its first gate and asks you before runnin
 
 To pick up a new ub-mode version, run `claude plugin marketplace update cquirosj`, then `claude plugin update ub-mode@cquirosj`, and start a new session. New tool versions come from `ub-tools update`.
 
+### Windows
+
+`ub-tools` and the tool launchers are shell scripts. Claude Code on Windows runs its commands in Git Bash, so they work there. When you run them yourself, use Git Bash too: from PowerShell or cmd, `ub-tools` does nothing.
+
+- **Python:** install it from python.org or with `winget install Python.Python.3.13`. That gives `python` and `py`, not `python3`. `ub-tools` and the launchers try `python3`, then `python`, then `py -3`, and use the first one that is 3.11 or later, so the Microsoft Store `python3` shortcut is skipped.
+- **Java 21** (uml-viewer only): `winget install Microsoft.OpenJDK.21`.
+- **Clojure CLI** (uml-viewer only): it is not in winget, and the official `win-install.ps1` is no longer supported. Use the MSI from [casselc/clj-msi](https://github.com/casselc/clj-msi/releases), which installs `clj` and `clojure` for PowerShell, cmd and Git Bash.
+
+The tools create their virtualenvs in `.venv\Scripts` and run Python in UTF-8 mode. Each repository's `.gitattributes` keeps the shell scripts on LF line endings when git's `core.autocrlf` is on.
+
 ### Turn it on for a repository
 
 Installed, the plugin only applies when you run `/ub-mode:ub-mode` or ask for the reduced principles. To have Claude follow it for every code change in a repository, add this section to the repository's `CLAUDE.md`:
