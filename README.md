@@ -45,6 +45,8 @@ The plugin puts `ub-tools` on the PATH of Claude's shell. It installs and runs t
 | `ub-tools crapper`, `dryer`, `mutator` | Runs that tool in the current directory, with any arguments |
 | `ub-tools uml <policy>` | Writes a uml-viewer diagram from a policy file |
 | `ub-tools adopt` | Turns ub-mode on for every change in the current repository (see below) |
+| `ub-tools fix <tool> <name>` | Sets up a branch `fix/<name>` to repair a tool or ub-mode itself (see Self-repair) |
+| `ub-tools fix-done <name>` | Removes that fix area once its branch is pushed |
 
 The skill runs `ub-tools check` before its first gate and asks you before running `ub-tools install`, so the first `/ub-mode:ub-mode` on a new machine sets the tools up. They go in `~/.ub-mode/tools`, side by side, because mutator imports crapper from `../crapper`. To use checkouts you already have, set `UB_MODE_TOOLS` in `~/.claude/settings.json`:
 
@@ -84,6 +86,17 @@ Or ask Claude to "set up ub-mode in this repository", which runs `ub-tools adopt
 - adds the `cquirosj` marketplace and enables `ub-mode@cquirosj` in `.claude/settings.json`, keeping every other setting. Claude Code offers the marketplace and plugin to anyone who clones the repository and trusts its folder.
 
 Commit both files. Other repositories are not affected.
+
+### Self-repair
+
+[`skills/ub-mode/INTENT.md`](skills/ub-mode/INTENT.md) states what each gate, `ub-tools` and the skill must guarantee, and the signs that one is broken: crapper scoring nothing in changed code, mutator finding no source files, a traceback. When Claude sees one, the skill has it repair the tool instead of working around it:
+
+1. It finishes or pauses the project's change, and reports the gate as not run.
+2. `ub-tools fix <tool> <name>` creates the branch `fix/<name>` of that tool's fork in `~/.ub-mode/fixes/<name>` (`UB_MODE_FIXES` moves it), as a git worktree. The other tools are checked out beside it at their installed versions, so `UB_MODE_TOOLS=~/.ub-mode/fixes/<name> ub-tools <gate>` runs the fixed tool on the project. `<tool>` can be `ub-mode`, for the skill and `ub-tools`.
+3. Claude fixes it test first, runs the tool's own tests and gates, proves it on the project, pushes the branch, and opens a pull request on your fork with the `gh pr create --repo cquirosj/<tool>` command `fix` prints. It never merges: you review and merge, then `ub-tools update` (or a plugin update, for ub-mode) brings the fix in.
+4. `ub-tools fix-done <name>` removes the fix area. It refuses while anything there is uncommitted or unpushed.
+
+`fix` refuses when a clone's origin is the original repository, and `ub-tools check` reports whether `gh` is signed in.
 
 ### Other agents
 

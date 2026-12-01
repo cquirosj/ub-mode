@@ -22,6 +22,20 @@ Every time you are asked to make a change follow:
 * If `ub-tools` is not found, the plugin is not installed. Tell the user. Do not skip the gate.
 * When the user asks to set up ub-mode in a repository, run `ub-tools adopt` from it and commit the files it reports.
 
+# Self-repair
+
+When a gate, `ub-tools`, or a step of this skill does not do what you expect, read `INTENT.md` in this skill's directory.
+* Decide whether the project or the tool is wrong. Failing tests and bad scores are the project's.
+* Never work around a broken tool: do not skip the gate, lower a threshold, or edit `.metrics` by hand. Report the gate as not run, and why.
+* Finish or pause the project's change first. The repair never goes into the project's commits.
+* Run `ub-tools fix <tool> <name>`. `<tool>` is `crapper`, `dryer`, `mutator`, `uml-viewer`, or `ub-mode` for this skill and `ub-tools`.
+* Work in the directory it prints, by this skill: a failing test that reproduces it, the fix, the tool's own tests and gates.
+* Prove it on the project: rerun the gate with `UB_MODE_TOOLS=<that directory> ub-tools <gate>`.
+* Commit on the fix branch, push it, and open a pull request with the exact `gh pr create` command it printed. Never drop its `--repo`: without it the pull request can go to the original author's repository.
+* Never merge it yourself. Tell the user what broke, why, and the pull request's link. The gate counts again once they merge it and you run `ub-tools update`.
+* If you cannot fix it, open an issue on the same repository with how to reproduce it.
+* Run `ub-tools fix-done <name>` once the pull request is open.
+
 # First Make it Work
 
 ## Laziness Protocol
