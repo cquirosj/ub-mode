@@ -1,0 +1,10 @@
+{
+  "name": "ub-mode",
+  "version": "1.0.0",
+  "description": "Reduced engineering principles with CRAP, duplication, and mutation gates, including .NET (C#) support.",
+  "author": { "name": "cquirosj" },
+  "homepage": "https://github.com/cquirosj/ub-mode",
+  "repository": "https://github.com/cquirosj/ub-mode",
+  "license": "MIT",
+  "keywords": ["tdd", "crap", "mutation-testing", "duplication", "csharp", "dotnet"]
+}

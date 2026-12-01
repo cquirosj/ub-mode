@@ -12,8 +12,9 @@ Status: done, 2026-12-01. All four companion tools handle C#, each on the defaul
 Each clone has `origin` = the fork and `upstream` = unclebob. No PRs go to unclebob. How to use the tools on a .NET
 repository is in the [README](../README.md#net-c).
 
-`SKILL.md` did not change. It is language-neutral: it says "use the crapper / dryer / mutator tool", and the tools
-now cover C#.
+`SKILL.md` stays language-neutral; the tools cover C#. ub-mode is now a Claude Code plugin whose `ub-tools` command
+installs the forks into `~/.ub-mode/tools` (or `$UB_MODE_TOOLS`) and runs them, so a project never needs the tools'
+paths.
 
 ## Approach
 

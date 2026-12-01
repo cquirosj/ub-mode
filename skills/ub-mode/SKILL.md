@@ -13,6 +13,14 @@ Every time you are asked to make a change follow:
 * Then Make it Right.
 * Follow Practice
 
+# Tools
+
+* Run the gates through `ub-tools`, which the ub-mode plugin puts on the PATH. Run it from the project root.
+* Before the first gate in a session, run `ub-tools check`.
+* If it reports a missing tool, ask the user, then run `ub-tools install`.
+* If it reports a missing .NET prerequisite, tell the user the command it prints.
+* If `ub-tools` is not found, the plugin is not installed. Tell the user. Do not skip the gate.
+
 # First Make it Work
 
 ## Laziness Protocol
@@ -107,17 +115,18 @@ Every time you are asked to make a change follow:
 
 ## Crapper
 
-* Use the crapper tool
+* Run `ub-tools crapper`.
 * Reduce each function under  CRAP 10 by splitting it, by testing it, or both.
 * Consider whether case statements are worth reducing.
 
 ## Dryer
 
-* Use the dryer tool to eliminate duplication that rank 0.8 or above.
+* Run `ub-tools dryer --threshold 0.8`.
+* Eliminate the duplication it reports.
 
 ## Mutator
 
-* Use the mutator tool
+* Run `ub-tools mutator --changed`, or `ub-tools mutator <file>` for one file.
 * Cover the uncovered.
 * Kill the survivors.
 * Delete dead code.

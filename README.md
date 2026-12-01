@@ -21,7 +21,41 @@ Each fork keeps `upstream` pointed at unclebob's repository, so upstream changes
 
 ## Installation
 
-Copy `SKILL.md` into your agent's skills directory as `ub-mode/SKILL.md` (for example `~/.grok/skills/ub-mode/SKILL.md`, `~/.claude/skills/ub-mode/SKILL.md`, or `~/.cursor/skills/ub-mode/SKILL.md`), then invoke `/ub-mode`.
+### Claude Code
+
+ub-mode is a Claude Code plugin. Its repository is also the marketplace that lists it. Once per machine:
+
+```bash
+claude plugin marketplace add cquirosj/ub-mode
+```
+
+```bash
+claude plugin install ub-mode@cquirosj
+```
+
+The same works inside a session with `/plugin marketplace add cquirosj/ub-mode` and `/plugin install ub-mode@cquirosj`. Start a new session afterwards. The skill is `/ub-mode:ub-mode`, and Claude also uses it when you ask for the reduced principles.
+
+The plugin puts `ub-tools` on the PATH of Claude's shell. It installs and runs the four companion tools, so no project needs to know where they live:
+
+| Command | What it does |
+| --- | --- |
+| `ub-tools check` | Reports missing tools and prerequisites, and for a .NET project, coverlet and Stryker |
+| `ub-tools install` | Clones any missing tool from the `cquirosj` forks |
+| `ub-tools update` | Fast-forwards every installed tool |
+| `ub-tools crapper`, `dryer`, `mutator` | Runs that tool in the current directory, with any arguments |
+| `ub-tools uml <policy>` | Writes a uml-viewer diagram from a policy file |
+
+The skill runs `ub-tools check` before its first gate and asks you before running `ub-tools install`, so the first `/ub-mode:ub-mode` on a new machine sets the tools up. They go in `~/.ub-mode/tools`, side by side, because mutator imports crapper from `../crapper`. To use checkouts you already have, set `UB_MODE_TOOLS` in `~/.claude/settings.json`:
+
+```json
+{ "env": { "UB_MODE_TOOLS": "/path/to/the/folder/holding/crapper" } }
+```
+
+To pick up a new ub-mode version, run `claude plugin marketplace update cquirosj`, then `claude plugin update ub-mode@cquirosj`, and start a new session. New tool versions come from `ub-tools update`.
+
+### Other agents
+
+Copy `skills/ub-mode/SKILL.md` into your agent's skills directory as `ub-mode/SKILL.md` (for example `~/.grok/skills/ub-mode/SKILL.md` or `~/.cursor/skills/ub-mode/SKILL.md`), and put `bin/ub-tools` on your PATH.
 
 ## .NET (C#)
 
@@ -30,20 +64,6 @@ Copy `SKILL.md` into your agent's skills directory as `ub-mode/SKILL.md` (for ex
 - A .NET SDK. The port was tested end to end with SDK 10 and Stryker.NET 5.2. A `.slnx` solution needs SDK 9.0.200 or later; with older SDKs keep a `.sln`.
 - Python 3.11 or later, for crapper, dryer, and mutator. Each creates its own `.venv` on first run.
 - For uml-viewer: the Clojure CLI and Java 21 or later.
-
-### Check out the tools side by side
-
-mutator imports crapper from `../crapper`, so the tools must be siblings:
-
-```bash
-mkdir -p ~/tools && cd ~/tools
-git clone https://github.com/cquirosj/crapper.git
-git clone https://github.com/cquirosj/dryer.git
-git clone https://github.com/cquirosj/mutator.git
-git clone https://github.com/cquirosj/uml-viewer.git
-```
-
-The examples below assume `TOOLS=~/tools` and that you run them from the root of your .NET repository.
 
 ### Prepare the solution
 
@@ -58,24 +78,26 @@ dotnet new tool-manifest
 dotnet tool install dotnet-stryker
 ```
 
-Skip `dotnet new tool-manifest` when `.config/dotnet-tools.json` already exists. Stryker's own `stryker-config.json` still applies, so mutation level, ignored mutations, thresholds, and the test runner are configured the way the [Stryker.NET docs](https://stryker-mutator.io/docs/stryker-net/configuration/) describe.
+Skip `dotnet new tool-manifest` when the repository already has a tool manifest. Stryker's own `stryker-config.json` still applies, so mutation level, ignored mutations, thresholds, and the test runner are configured the way the [Stryker.NET docs](https://stryker-mutator.io/docs/stryker-net/configuration/) describe. `ub-tools check` reports either one when it is missing.
 
 ### Run the gates
 
+From the root of the .NET repository:
+
 ```bash
-$TOOLS/crapper/crapper
+ub-tools crapper
 ```
 
 crapper runs `dotnet test` with coverlet on the nearest `.sln`/`.slnx` (or each test project when there is no solution), then writes `.metrics/crap.edn`. Names are `Namespace.Type`, and the same names are used by every other tool.
 
 ```bash
-$TOOLS/dryer/dryer
+ub-tools dryer --threshold 0.8
 ```
 
 dryer compares C# methods, constructors, properties with a body, and operators, and reports pairs at or above the threshold.
 
 ```bash
-$TOOLS/mutator/mutator --changed
+ub-tools mutator --changed
 ```
 
 mutator runs Stryker on the solution, limited to the changed files, and converts Stryker's report into `.metrics/mutate/<namespace>.edn`. Run it with no arguments for every C# file, or with a path for one file. `--from-stryker <mutation-report.json>` converts a report you produced yourself, for example in CI. Stryker's HTML report is under `target/stryker/`.
@@ -99,7 +121,7 @@ Write a policy at the repository root, for example `acme.policy.edn`, with the r
 Generate the diagram:
 
 ```bash
-clj -Sdeps "{:deps {uml-viewer/uml-viewer {:local/root \"$TOOLS/uml-viewer\"}}}" -M -m uml-viewer.main.ir-generator acme.policy.edn
+ub-tools uml acme.policy.edn
 ```
 
 Classes are `Namespace.Type`, so the CRAP and mutation snapshots in `.metrics/` join onto them. See the [uml-viewer README](https://github.com/cquirosj/uml-viewer#run) for opening the viewer.

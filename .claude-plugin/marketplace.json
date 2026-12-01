@@ -1,0 +1,14 @@
+{
+  "name": "cquirosj",
+  "description": "cquirosj's Claude Code plugins.",
+  "owner": {
+    "name": "cquirosj"
+  },
+  "plugins": [
+    {
+      "name": "ub-mode",
+      "source": "./",
+      "description": "Reduced engineering principles with CRAP, duplication, and mutation gates, including .NET (C#) support."
+    }
+  ]
+}

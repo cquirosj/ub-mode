@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+# ub-tools: install, check, and run the ub-mode quality-gate tools.
+# The tools live in $UB_MODE_TOOLS (default ~/.ub-mode/tools), side by side,
+# because mutator imports crapper from ../crapper.
+set -euo pipefail
+
+TOOLS_DIR="${UB_MODE_TOOLS:-$HOME/.ub-mode/tools}"
+REPO_BASE="${UB_MODE_REPO_BASE:-https://github.com/cquirosj}"
+TOOLS="crapper dryer mutator uml-viewer"
+
+usage() {
+  cat <<EOF
+usage: ub-tools <command> [args]
+
+  check                 report missing tools and prerequisites (exit 1 if a gate cannot run)
+  install               clone any missing tool into $TOOLS_DIR
+  update                fast-forward every installed tool
+  path                  print the tools directory
+  crapper [args]        run crapper in the current directory
+  dryer [args]          run dryer in the current directory
+  mutator [args]        run mutator in the current directory
+  uml <policy> [out]    write a uml-viewer diagram from a policy file
+
+Set UB_MODE_TOOLS to keep the tools somewhere else.
+EOF
+}
+
+say() { printf '%s\n' "$*"; }
+ok() { say "  ok       $*"; }
+missing() { say "  MISSING  $*"; }
+note() { say "  note     $*"; }
+
+python_ok() {
+  command -v python3 >/dev/null &&
+    python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)'
+}
+
+java_major() {
+  "${1:-java}" -version 2>&1 | sed -n 's/.*version "\([0-9]*\).*/\1/p' | head -1
+}
+
+# A JAVA_HOME with Java 21 or later, or nothing.
+java21_home() {
+  local major
+  major="$(java_major java 2>/dev/null || true)"
+  if [[ -n "$major" && "$major" -ge 21 ]]; then return 0; fi
+  if [[ -x /usr/libexec/java_home ]]; then
+    /usr/libexec/java_home -v 21+ 2>/dev/null && return 0
+  fi
+  local brew="/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home"
+  if [[ -x "$brew/bin/java" ]]; then say "$brew"; return 0; fi
+  return 1
+}
+
+check_tools() {
+  local t bad=0
+  say "Tools in $TOOLS_DIR:"
+  for t in $TOOLS; do
+    if [[ -d "$TOOLS_DIR/$t/.git" ]]; then ok "$t"; else missing "$t (run: ub-tools install)"; bad=1; fi
+  done
+  return $bad
+}
+
+check_prereqs() {
+  local bad=0
+  say "Prerequisites:"
+  command -v git >/dev/null && ok "git" || { missing "git"; bad=1; }
+  python_ok && ok "python3 >= 3.11 (crapper, dryer, mutator)" || { missing "python3 >= 3.11"; bad=1; }
+  command -v clj >/dev/null && ok "clj (uml-viewer)" || note "clj not found: only uml-viewer needs it"
+  java21_home >/dev/null && ok "java >= 21 (uml-viewer)" || note "java 21+ not found: only uml-viewer needs it"
+  return $bad
+}
+
+has_csharp() {
+  [[ -n "$(find . -name '*.csproj' -not -path '*/bin/*' -not -path '*/obj/*' -print -quit 2>/dev/null)" ]]
+}
+
+check_dotnet() {
+  say ".NET project in $(pwd):"
+  command -v dotnet >/dev/null && ok "dotnet $(dotnet --version 2>/dev/null)" || missing "dotnet SDK"
+  if grep -rlq --include='*.csproj' 'coverlet.collector' . 2>/dev/null; then
+    ok "coverlet.collector (crapper coverage)"
+  else
+    missing "coverlet.collector in the test projects (dotnet add <test project> package coverlet.collector)"
+  fi
+  if dotnet tool list 2>/dev/null | grep -q 'dotnet-stryker'; then
+    ok "dotnet-stryker local tool (mutator)"
+  elif dotnet tool list -g 2>/dev/null | grep -q 'dotnet-stryker'; then
+    ok "dotnet-stryker global tool (mutator)"
+  else
+    missing "dotnet-stryker (dotnet new tool-manifest, then dotnet tool install dotnet-stryker)"
+  fi
+}
+
+cmd_check() {
+  local bad=0
+  check_tools || bad=1
+  check_prereqs || bad=1
+  if has_csharp; then check_dotnet; fi
+  return $bad
+}
+
+cmd_install() {
+  local t
+  mkdir -p "$TOOLS_DIR"
+  for t in $TOOLS; do
+    if [[ -d "$TOOLS_DIR/$t/.git" ]]; then
+      say "$t: already installed"
+    else
+      git clone --quiet "$REPO_BASE/$t.git" "$TOOLS_DIR/$t"
+      say "$t: cloned"
+    fi
+  done
+}
+
+cmd_update() {
+  local t
+  for t in $TOOLS; do
+    if [[ -d "$TOOLS_DIR/$t/.git" ]]; then
+      say "$t: $(git -C "$TOOLS_DIR/$t" pull --ff-only --quiet && git -C "$TOOLS_DIR/$t" log -1 --format='%h %s')"
+    fi
+  done
+}
+
+require_tool() {
+  if [[ ! -d "$TOOLS_DIR/$1" ]]; then
+    say "ub-tools: $1 is not installed in $TOOLS_DIR. Run: ub-tools install" >&2
+    exit 3
+  fi
+}
+
+run_tool() {
+  local t="$1"; shift
+  require_tool "$t"
+  exec "$TOOLS_DIR/$t/$t" "$@"
+}
+
+cmd_uml() {
+  [[ $# -ge 1 ]] || { usage >&2; exit 1; }
+  require_tool uml-viewer
+  command -v clj >/dev/null || { say "ub-tools: uml needs the Clojure CLI (clj)" >&2; exit 3; }
+  local home
+  if home="$(java21_home)"; then
+    [[ -n "$home" ]] && export JAVA_HOME="$home" PATH="$home/bin:$PATH"
+  else
+    say "ub-tools: uml needs Java 21 or later" >&2; exit 3
+  fi
+  exec clj -Sdeps "{:deps {uml-viewer/uml-viewer {:local/root \"$TOOLS_DIR/uml-viewer\"}}}" \
+    -M -m uml-viewer.main.ir-generator "$@"
+}
+
+main() {
+  local cmd="${1:-help}"
+  [[ $# -gt 0 ]] && shift
+  case "$cmd" in
+    check) cmd_check ;;
+    install) cmd_install ;;
+    update) cmd_update ;;
+    path) say "$TOOLS_DIR" ;;
+    crapper|dryer|mutator) run_tool "$cmd" "$@" ;;
+    uml) cmd_uml "$@" ;;
+    help|-h|--help) usage ;;
+    *) usage >&2; exit 1 ;;
+  esac
+}
+
+main "$@"
