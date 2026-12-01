@@ -7,6 +7,7 @@ set -euo pipefail
 TOOLS_DIR="${UB_MODE_TOOLS:-$HOME/.ub-mode/tools}"
 REPO_BASE="${UB_MODE_REPO_BASE:-https://github.com/cquirosj}"
 TOOLS="crapper dryer mutator uml-viewer"
+FIXES_DIR="${UB_MODE_FIXES:-$HOME/.ub-mode/fixes}"
 
 usage() {
   cat <<EOF
@@ -21,8 +22,10 @@ usage: ub-tools <command> [args]
   dryer [args]          run dryer in the current directory
   mutator [args]        run mutator in the current directory
   uml <policy> [out]    write a uml-viewer diagram from a policy file
+  fix <tool> <name>     branch fix/<name> of a tool (or ub-mode) to repair it, in $FIXES_DIR/<name>
+  fix-done <name>       remove that fix area once its branch is pushed
 
-Set UB_MODE_TOOLS to keep the tools somewhere else.
+Set UB_MODE_TOOLS to keep the tools somewhere else, UB_MODE_FIXES for the fix areas.
 EOF
 }
 
@@ -81,6 +84,11 @@ check_prereqs() {
   fi
   command -v clj >/dev/null && ok "clj (uml-viewer)" || note "clj not found: only uml-viewer needs it"
   java21_home >/dev/null && ok "java >= 21 (uml-viewer)" || note "java 21+ not found: only uml-viewer needs it"
+  if command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then
+    ok "gh signed in (self-repair pull requests)"
+  else
+    note "gh missing or not signed in: self-repair cannot open pull requests (gh auth login)"
+  fi
   return $bad
 }
 
@@ -220,6 +228,96 @@ PY
   say "Commit CLAUDE.md and .claude/settings.json so everyone who clones the repository gets ub-mode."
 }
 
+# owner/name of a clone's remote on GitHub, or nothing.
+github_slug() {
+  git -C "$1" remote get-url "$2" 2>/dev/null |
+    sed -E 's#^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)##; s#\.git$##; s#/$##' |
+    grep -E '^[^/:]+/[^/]+$' || true
+}
+
+# The clone a fix branches from. ub-mode itself is cloned on first use.
+fix_source() {
+  if [[ "$1" == ub-mode && ! -e "$TOOLS_DIR/ub-mode/.git" ]]; then
+    git clone --quiet "$REPO_BASE/ub-mode.git" "$TOOLS_DIR/ub-mode"
+  fi
+  require_tool "$1"
+  say "$TOOLS_DIR/$1"
+}
+
+# A fix area mirrors the tools directory, because mutator imports crapper from
+# ../crapper: the tool being fixed on fix/<name>, the others detached at what
+# is installed. UB_MODE_TOOLS=<area> then runs the fixed tool like the real one.
+cmd_fix() {
+  [[ $# -eq 2 ]] || { usage >&2; exit 1; }
+  local tool="$1" name="$2" branch="fix/$2" dir="$FIXES_DIR/$2" src slug base t
+  case " $TOOLS ub-mode " in *" $tool "*) ;; *) say "ub-tools: fix takes one of: $TOOLS ub-mode" >&2; exit 1 ;; esac
+  [[ "$name" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { say "ub-tools: name the fix with lowercase letters, digits and dashes" >&2; exit 1; }
+  src="$(fix_source "$tool")"
+  slug="$(github_slug "$src" origin)"
+  [[ -n "$slug" ]] || { say "ub-tools: the origin of $src is not a GitHub repository" >&2; exit 3; }
+  if [[ "${slug%%/*}" == unclebob || "$slug" == "$(github_slug "$src" upstream)" ]]; then
+    say "ub-tools: the origin of $src is $slug, the original repository. Fixes go to the fork." >&2; exit 3
+  fi
+  git -C "$src" fetch --quiet origin
+  base="$(git -C "$src" ls-remote --symref origin HEAD | sed -n 's#^ref: refs/heads/\([^[:space:]]*\).*#\1#p')"
+  local from="continued"
+  mkdir -p "$dir"
+  if [[ ! -e "$dir/$tool" ]]; then
+    if git -C "$src" show-ref --verify --quiet "refs/heads/$branch"; then
+      git -C "$src" worktree add --quiet "$dir/$tool" "$branch"
+    elif git -C "$src" show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+      git -C "$src" worktree add --quiet --track -b "$branch" "$dir/$tool" "origin/$branch"
+    else
+      git -C "$src" worktree add --quiet --no-track -b "$branch" "$dir/$tool" "origin/$base"
+      from="new, from origin/$base"
+    fi
+  fi
+  for t in $TOOLS; do
+    if [[ "$t" != "$tool" && ! -e "$dir/$t" && -e "$TOOLS_DIR/$t/.git" ]]; then
+      git -C "$TOOLS_DIR/$t" worktree add --quiet --detach "$dir/$t" HEAD
+    fi
+  done
+  local run="UB_MODE_TOOLS=$dir ub-tools <gate> [args]"
+  [[ "$tool" == ub-mode ]] && run="$dir/ub-mode/bin/ub-tools <command> [args]"
+  cat <<EOF
+Fix area $dir
+  $tool is on branch $branch ($from); the other tools are the installed versions.
+
+Work in:   $dir/$tool
+Prove it:  $run   (from the project)
+Push:      git -C $dir/$tool push -u origin $branch
+Open:      gh pr create --repo $slug --base $base --head $branch --title "<what>" --body "<why, what, proof>"
+Clean up:  ub-tools fix-done $name
+EOF
+}
+
+# Remove a fix area. Refuses while any of it has uncommitted or unpushed work.
+cmd_fix_done() {
+  [[ $# -eq 1 ]] || { usage >&2; exit 1; }
+  local dir="$FIXES_DIR/$1" wt
+  [[ -d "$dir" ]] || { say "ub-tools: there is no fix area $dir" >&2; exit 1; }
+  for wt in "$dir"/*/; do
+    wt="${wt%/}"
+    if [[ -n "$(git -C "$wt" status --porcelain)" ]]; then
+      say "ub-tools: $wt has uncommitted changes. Commit or discard them first." >&2; exit 1
+    fi
+    if git -C "$wt" symbolic-ref -q HEAD >/dev/null &&
+      [[ "$(git -C "$wt" rev-list --count HEAD --not --remotes=origin)" != 0 ]]; then
+      say "ub-tools: $wt has commits that are not pushed. Push them first." >&2; exit 1
+    fi
+  done
+  local common branch
+  for wt in "$dir"/*/; do
+    wt="${wt%/}"
+    common="$(git -C "$wt" rev-parse --path-format=absolute --git-common-dir)"
+    branch="$(git -C "$wt" symbolic-ref -q --short HEAD || true)"
+    git -C "$wt" worktree remove --force "$wt"
+    if [[ -n "$branch" ]]; then git --git-dir="$common" branch -q -d "$branch" 2>/dev/null || true; fi
+  done
+  rmdir "$dir"
+  say "Removed $dir. Pushed fix branches stay on GitHub."
+}
+
 main() {
   local cmd="${1:-help}"
   [[ $# -gt 0 ]] && shift
@@ -231,6 +329,8 @@ main() {
     adopt) cmd_adopt ;;
     crapper|dryer|mutator) run_tool "$cmd" "$@" ;;
     uml) cmd_uml "$@" ;;
+    fix) cmd_fix "$@" ;;
+    fix-done) cmd_fix_done "$@" ;;
     help|-h|--help) usage ;;
     *) usage >&2; exit 1 ;;
   esac
