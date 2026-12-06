@@ -62,5 +62,12 @@ gate, because they look like success.
 
 - Failing tests, a high CRAP score, duplication, survivors and uncovered sites in the project's code. Those are the
   gates working. Fix the project.
-- A missing prerequisite that `check` reports (an SDK, coverlet, Stryker, Python, `gh`). Tell the user.
+- This machine's setup: a prerequisite that is missing (an SDK, coverlet, Stryker, Python, `gh`), not restored
+  (`dotnet tool restore`), or installed where the tools do not look; an install the operating system blocks. Fix it
+  here, or tell the user the command. It gets no fix branch and no pull request. If `check` passed while it was
+  missing, `check` is broken as well, and only that part is the tool's.
 - A tool that is behind: run `ub-tools update` and try again before you call it broken.
+
+A failure that first shows up while installing can still be the tool's. A version range that lets in a dependency
+release that breaks every new install is a defect of the tool, not of the machine: a fresh install anywhere fails
+the same way.

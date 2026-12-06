@@ -89,7 +89,7 @@ Commit both files. Other repositories are not affected.
 
 ### Self-repair
 
-[`skills/ub-mode/INTENT.md`](skills/ub-mode/INTENT.md) states what each gate, `ub-tools` and the skill must guarantee, and the signs that one is broken: crapper scoring nothing in changed code, mutator finding no source files, a traceback. When Claude sees one, the skill has it repair the tool instead of working around it:
+[`skills/ub-mode/INTENT.md`](skills/ub-mode/INTENT.md) states what each gate, `ub-tools` and the skill must guarantee, and the signs that one is broken: crapper scoring nothing in changed code, mutator finding no source files, a traceback. Only a defect that a fresh install on any machine would hit is repaired this way; a problem of one machine's setup (a prerequisite missing or not restored, an install the system blocks) is fixed on that machine, with no branch or pull request. When Claude sees a defect, the skill has it repair the tool instead of working around it:
 
 1. It finishes or pauses the project's change, and reports the gate as not run.
 2. `ub-tools fix <tool> <name>` creates the branch `fix/<name>` of that tool's fork in `~/.ub-mode/fixes/<name>` (`UB_MODE_FIXES` moves it), as a git worktree. The other tools are checked out beside it at their installed versions, so `UB_MODE_TOOLS=~/.ub-mode/fixes/<name> ub-tools <gate>` runs the fixed tool on the project. `<tool>` can be `ub-mode`, for the skill and `ub-tools`.
@@ -123,7 +123,7 @@ dotnet new tool-manifest
 dotnet tool install dotnet-stryker
 ```
 
-Skip `dotnet new tool-manifest` when the repository already has a tool manifest. Stryker's own `stryker-config.json` still applies, so mutation level, ignored mutations, thresholds, and the test runner are configured the way the [Stryker.NET docs](https://stryker-mutator.io/docs/stryker-net/configuration/) describe. `ub-tools check` reports either one when it is missing.
+Skip `dotnet new tool-manifest` when the repository already has a tool manifest. Stryker's own `stryker-config.json` still applies, so mutation level, ignored mutations, thresholds, and the test runner are configured the way the [Stryker.NET docs](https://stryker-mutator.io/docs/stryker-net/configuration/) describe. In a fresh clone of a repository whose manifest already has Stryker, run `dotnet tool restore` once. `ub-tools check` reports coverlet or Stryker when either is missing, including a Stryker that is in the manifest but was never restored, and then exits 1.
 
 ### Run the gates
 

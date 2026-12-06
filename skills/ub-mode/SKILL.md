@@ -24,8 +24,13 @@ Every time you are asked to make a change follow:
 
 # Self-repair
 
+Self-repair changes the code of ub-mode (this skill, `ub-tools`) or of one of its tools, through a pull request on that tool's repository, so every user gets the fix. It never fixes the setup of one machine.
+
 When a gate, `ub-tools`, or a step of this skill does not do what you expect, read `INTENT.md` in this skill's directory.
-* Decide whether the project or the tool is wrong. Failing tests and bad scores are the project's.
+* Decide whose problem it is: the project's, this machine's setup, or the tool's. Failing tests and bad scores are the project's.
+* It is the tool's only when a fresh `ub-tools install`, on another machine with every prerequisite `ub-tools check` lists, would fail the same way.
+* Anything else is this machine's setup (`INTENT.md` lists the usual cases). Fix it here, or tell the user the command. No fix branch, no pull request.
+* Before you start a repair, tell the user which of the three it is, and the evidence.
 * Never work around a broken tool: do not skip the gate, lower a threshold, or edit `.metrics` by hand. Report the gate as not run, and why.
 * Finish or pause the project's change first. The repair never goes into the project's commits.
 * Run `ub-tools fix <tool> <name>`. `<tool>` is `crapper`, `dryer`, `mutator`, `uml-viewer`, or `ub-mode` for this skill and `ub-tools`.
