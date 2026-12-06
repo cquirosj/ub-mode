@@ -123,7 +123,7 @@ dotnet new tool-manifest
 dotnet tool install dotnet-stryker
 ```
 
-Skip `dotnet new tool-manifest` when the repository already has a tool manifest. Stryker's own `stryker-config.json` still applies, so mutation level, ignored mutations, thresholds, and the test runner are configured the way the [Stryker.NET docs](https://stryker-mutator.io/docs/stryker-net/configuration/) describe. `ub-tools check` reports either one when it is missing.
+Skip `dotnet new tool-manifest` when the repository already has a tool manifest. Stryker's own `stryker-config.json` still applies, so mutation level, ignored mutations, thresholds, and the test runner are configured the way the [Stryker.NET docs](https://stryker-mutator.io/docs/stryker-net/configuration/) describe. In a fresh clone of a repository whose manifest already has Stryker, run `dotnet tool restore` once. `ub-tools check` reports coverlet or Stryker when either is missing, including a Stryker that is in the manifest but was never restored, and then exits 1.
 
 ### Run the gates
 

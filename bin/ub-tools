@@ -97,27 +97,30 @@ has_csharp() {
 }
 
 check_dotnet() {
+  local bad=0
   say ".NET project in $(pwd):"
-  command -v dotnet >/dev/null && ok "dotnet $(dotnet --version 2>/dev/null)" || missing "dotnet SDK"
+  command -v dotnet >/dev/null && ok "dotnet $(dotnet --version 2>/dev/null)" || { missing "dotnet SDK"; bad=1; }
   if grep -rlq --include='*.csproj' 'coverlet.collector' . 2>/dev/null; then
     ok "coverlet.collector (crapper coverage)"
   else
-    missing "coverlet.collector in the test projects (dotnet add <test project> package coverlet.collector)"
+    missing "coverlet.collector in the test projects (dotnet add <test project> package coverlet.collector)"; bad=1
   fi
-  if dotnet tool list 2>/dev/null | grep -q 'dotnet-stryker'; then
-    ok "dotnet-stryker local tool (mutator)"
-  elif dotnet tool list -g 2>/dev/null | grep -q 'dotnet-stryker'; then
-    ok "dotnet-stryker global tool (mutator)"
+  # mutator runs `dotnet stryker`. A tool in the manifest is listed before it is restored, but cannot start.
+  if dotnet stryker --help >/dev/null 2>&1; then
+    ok "dotnet-stryker (mutator)"
+  elif dotnet tool list 2>/dev/null | grep -q 'dotnet-stryker'; then
+    missing "dotnet-stryker is in the tool manifest but not restored (dotnet tool restore)"; bad=1
   else
-    missing "dotnet-stryker (dotnet new tool-manifest, then dotnet tool install dotnet-stryker)"
+    missing "dotnet-stryker (dotnet new tool-manifest, then dotnet tool install dotnet-stryker)"; bad=1
   fi
+  return $bad
 }
 
 cmd_check() {
   local bad=0
   check_tools || bad=1
   check_prereqs || bad=1
-  if has_csharp; then check_dotnet; fi
+  if has_csharp; then check_dotnet || bad=1; fi
   return $bad
 }
 
